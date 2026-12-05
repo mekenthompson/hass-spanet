@@ -5,7 +5,11 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorDeviceClass,
 )
-from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
@@ -79,11 +83,15 @@ class SpaTemperatureSensor(SpaSensor, SensorEntity):
 
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_device_class = SensorDeviceClass.TEMPERATURE
+    # Lets Home Assistant keep long-term statistics (history beyond the
+    # recorder window, statistics graphs and cards).
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
 
     @property
     def native_value(self):
         value = self.coordinator.get_state(self._status_id)
-        if not value:
+        if value is None or value == "":
             return None
         return int(value) / 10
 
