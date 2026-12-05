@@ -17,7 +17,7 @@ spec.loader.exec_module(api)
 
 
 def make_token(expires_in: int, label: str = "a") -> dict:
-    access = jwt.encode({"exp": int(time.time()) + expires_in, "l": label}, "k", algorithm="HS256")
+    access = jwt.encode({"exp": int(time.time()) + expires_in, "l": label}, "k" * 32, algorithm="HS256")
     return {"access_token": access, "refresh_token": f"refresh-{label}"}
 
 
@@ -65,6 +65,39 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         client = FakeClient(response={"error": "invalid_grant"})
         source = api.TokenSource(client, make_token(-30), "device")
         with self.assertRaises(api.SpaNetAuthFailed):
+            await source.token()
+
+    async def test_rejected_refresh_token_signs_in_again(self):
+        from types import SimpleNamespace
+
+        class RejectingClient(FakeClient):
+            async def post(self, path, payload):
+                self.calls += 1
+                raise api.SpaNetApiError(SimpleNamespace(status=401), "")
+
+        logins = []
+
+        async def relogin():
+            logins.append(1)
+            return make_token(3600, "relogin")
+
+        source = api.TokenSource(RejectingClient(), make_token(-30), "device", relogin=relogin)
+        await source.token()
+        self.assertEqual(logins, [1])
+        self.assertTrue(source._is_fresh())
+
+    async def test_cloud_outage_during_refresh_is_not_a_login_problem(self):
+        from types import SimpleNamespace
+
+        class BusyClient(FakeClient):
+            async def post(self, path, payload):
+                raise api.SpaNetApiError(SimpleNamespace(status=503), "")
+
+        async def relogin():
+            raise AssertionError("must not sign in again on a 503")
+
+        source = api.TokenSource(BusyClient(), make_token(-30), "device", relogin=relogin)
+        with self.assertRaises(api.SpaNetApiError):
             await source.token()
 
 

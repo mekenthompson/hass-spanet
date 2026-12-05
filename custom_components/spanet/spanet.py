@@ -169,17 +169,40 @@ class SpaNet:
         self.auth_token = {}
 
     async def authenticate(self, email, password, device_id):
+        client = HttpClient(self.session)
+
+        async def login():
+            return await self._login(client, email, password, device_id)
+
+        login_data = await login()
+        # Keep a way to sign in again: SpaNET refresh tokens eventually stop
+        # working, and without this the integration stays broken until reload.
+        self.token_source = TokenSource(client, login_data, device_id, relogin=login)
+        self.client = HttpClient(self.session, self.token_source)
+        device_data = await self.client.get("/Devices")
+
+        spa_configs = []
+        for config in device_data["devices"]:
+            spa_configs.append(
+                {
+                    "id": str(config["id"]),
+                    "name": config["name"],
+                    "macAddress": config["macAddress"],
+                }
+            )
+        self.spa_configs = spa_configs
+
+    @staticmethod
+    async def _login(client, email, password, device_id):
         login_params = {
             "email": email,
             "password": password,
             "userDeviceId": device_id,
             "language": "en_AU"
         }
-
-        client = HttpClient(self.session)
         try:
             login_data = await client.post("/Login/Authenticate", login_params)
-            if "access_token" not in login_data:
+            if not isinstance(login_data, dict) or "access_token" not in login_data:
                 raise SpaNetAuthFailed()
         except SpaNetApiError as exc:
             # An HTTP 202 or server outage is a temporary cloud failure,
@@ -194,21 +217,7 @@ class SpaNet:
             raise
         except Exception as exc:
             raise SpaNetAuthFailed(exc) from exc
-
-        self.token_source = TokenSource(client, login_data, device_id)
-        self.client = HttpClient(self.session, self.token_source)
-        device_data = await self.client.get("/Devices")
-
-        spa_configs = []
-        for config in device_data["devices"]:
-            spa_configs.append(
-                {
-                    "id": str(config["id"]),
-                    "name": config["name"],
-                    "macAddress": config["macAddress"],
-                }
-            )
-        self.spa_configs = spa_configs
+        return login_data
 
     def get_available_spas(self):
         """Get a list of spas"""
@@ -278,9 +287,10 @@ class TokenSource:
     # never goes out with a token that lapses in flight.
     REFRESH_MARGIN = 60
 
-    def __init__(self, client, token, device_id):
+    def __init__(self, client, token, device_id, relogin=None):
         self.token_data = {"device_id": device_id}
         self.client = client
+        self._relogin = relogin
         self._refresh_lock = asyncio.Lock()
         self.update(token)
 
@@ -302,13 +312,28 @@ class TokenSource:
             if self._is_fresh():
                 return self.token_data["access_token"]
 
-            response = await self.client.post("/OAuth/Token", {
-                "refreshToken": self.token_data["refresh_token"],
-                "userDeviceId": self.token_data["device_id"]
-            })
-            if not isinstance(response, dict) or "access_token" not in response:
-                raise SpaNetAuthFailed("Token refresh returned no access token")
+            try:
+                response = await self._refresh()
+            except SpaNetAuthFailed:
+                if self._relogin is None:
+                    raise
+                logger.info("SpaNET refresh token rejected; signing in again")
+                response = await self._relogin()
 
             self.update(response)
             logger.debug("SpaNET access token refreshed")
             return self.token_data["access_token"]
+
+    async def _refresh(self):
+        try:
+            response = await self.client.post("/OAuth/Token", {
+                "refreshToken": self.token_data["refresh_token"],
+                "userDeviceId": self.token_data["device_id"]
+            })
+        except SpaNetApiError as exc:
+            if exc.response.status == 202 or exc.response.status >= 500:
+                raise
+            raise SpaNetAuthFailed(exc) from exc
+        if not isinstance(response, dict) or "access_token" not in response:
+            raise SpaNetAuthFailed("Token refresh returned no access token")
+        return response

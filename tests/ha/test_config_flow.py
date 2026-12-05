@@ -33,6 +33,8 @@ async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["email"] == USER_INPUT["email"]
+    assert result["data"]["device_id"]
+    assert result["result"].unique_id == USER_INPUT["email"]
 
 
 @pytest.mark.parametrize(

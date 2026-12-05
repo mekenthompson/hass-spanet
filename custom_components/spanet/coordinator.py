@@ -5,12 +5,13 @@ from .pump_readback import readback_until_confirmed
 from typing import Any
 import logging
 from datetime import timedelta
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
 )
 from .const import *
-from .spanet import SpaNetApiError
+from .spanet import SpaNetApiError, SpaNetAuthFailed
 from .scheduler import Scheduler
 from .pump_options import (
     configured_mode,
@@ -40,7 +41,7 @@ class Coordinator(DataUpdateCoordinator):
         self._initial_state_ready = False
         self._pump_mode_versions = {}
 
-        self.scheduler = Scheduler()
+        self.scheduler = Scheduler(fatal_exceptions=(SpaNetAuthFailed,))
 
         # Retain existing scheduler tasks and normal polling intervals.
         self.dashboard_task = self.scheduler.add_task(120, self.update_dashboard)
@@ -362,9 +363,10 @@ class Coordinator(DataUpdateCoordinator):
             async with asyncio.timeout(10):
                 await self.refresh_state()
 
+        except SpaNetAuthFailed as exc:
+            raise ConfigEntryAuthFailed("SpaNET rejected the saved login") from exc
         except SpaNetApiError as exc:
-            logger.error(f"API Error: {exc}")
-            raise UpdateFailed("Failed updating spanet") from exc
+            raise UpdateFailed(f"Failed updating SpaNET: {exc}") from exc
 
     async def refresh_state(self):
         await self.scheduler.tick()
