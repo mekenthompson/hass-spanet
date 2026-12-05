@@ -3,6 +3,7 @@
 Based on https://github.com/BlaT2512/spanet-api/issues/4
 """
 import asyncio
+import aiohttp
 import logging
 import json
 import jwt
@@ -186,6 +187,11 @@ class SpaNet:
             if exc.response.status == 202 or exc.response.status >= 500:
                 raise
             raise SpaNetAuthFailed(exc) from exc
+        except (aiohttp.ClientError, TimeoutError):
+            # Network trouble says nothing about the credentials.
+            raise
+        except SpaNetAuthFailed:
+            raise
         except Exception as exc:
             raise SpaNetAuthFailed(exc) from exc
 

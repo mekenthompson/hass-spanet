@@ -5,6 +5,7 @@ import logging
 import uuid
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -16,7 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import aiohttp_client
 
-from .spanet import SpaNet, SpaNetAuthFailed
+from .spanet import SpaNet, SpaNetApiError, SpaNetAuthFailed
 from .const import DOMAIN, OPT_ENABLE_HEAT_PUMP, SK_PUMPS
 from .pump_options import (
     OPT_PUMP_CONTROL_MODES, OPT_PUMP_UNVERIFIED_CONFIRMATIONS,
@@ -53,6 +54,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             info = await ConfigFlow.validate_input(self.hass, user_input)
         except SpaNetAuthFailed:
             errors["base"] = "invalid_auth"
+        except (SpaNetApiError, aiohttp.ClientError, TimeoutError):
+            errors["base"] = "cannot_connect"
         except Exception:  # pylint: disable=broad-except
             _LOGGER.exception("Unexpected exception")
             errors["base"] = "unknown"
@@ -60,7 +63,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=info["title"], data=user_input)
 
         return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                ConfigFlow.STEP_USER_DATA_SCHEMA,
+                {"email": user_input.get("email")},
+            ),
+            errors=errors,
         )
 
     @staticmethod
