@@ -6,14 +6,15 @@ import uuid
 import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.const import Platform
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN, DEVICE_ID
-from .spanet import SpaNet, SpaNetApiError
+from .const import CONF_DEVICE_ID, DOMAIN
+from .identity import normalize_email
+from .spanet import SpaNet, SpaNetApiError, SpaNetAuthFailed
 from .coordinator import Coordinator
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.CLIMATE, Platform.SWITCH, Platform.SELECT, Platform.FAN, Platform.LIGHT, Platform.NUMBER, Platform.TIME]
@@ -26,8 +27,6 @@ async def async_setup_entry(
 
     if DOMAIN not in hass.data:
         hass.data[DOMAIN] = {"spas": []}
-    if DEVICE_ID not in hass.data[DOMAIN]:
-        hass.data[DOMAIN][DEVICE_ID] = str(uuid.uuid4())
 
     session = aiohttp_client.async_get_clientsession(hass)
     spanet = SpaNet(session)
@@ -35,12 +34,17 @@ async def async_setup_entry(
         hass.data[DOMAIN][config_entry.entry_id] = spanet
         return True
 
+    _async_migrate_entry_identity(hass, config_entry)
+
     try:
         await spanet.authenticate(
             config_entry.data["email"],
             config_entry.data["password"],
-            hass.data[DOMAIN][DEVICE_ID]
+            config_entry.data[CONF_DEVICE_ID],
         )
+    except SpaNetAuthFailed as exc:
+        # Ask the user to sign in again instead of failing silently.
+        raise ConfigEntryAuthFailed("SpaNET rejected the saved login") from exc
     except SpaNetApiError as exc:
         # Authentication/device-list HTTP 202 is a temporary service failure.
         # Let Home Assistant retry rather than treating it as bad credentials.
@@ -82,6 +86,32 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
     return True
+
+
+@callback
+def _async_migrate_entry_identity(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Give older entries a stable SpaNET device id and a unique id.
+
+    Earlier versions generated a new userDeviceId on every Home Assistant
+    start, so each restart signed in to SpaNET as another new device.
+    """
+    data_updates = {}
+    if not entry.data.get(CONF_DEVICE_ID):
+        data_updates[CONF_DEVICE_ID] = str(uuid.uuid4())
+    unique_id = entry.unique_id
+    if unique_id is None:
+        candidate = normalize_email(entry.data["email"])
+        taken = any(
+            other.unique_id == candidate
+            for other in hass.config_entries.async_entries(DOMAIN)
+            if other.entry_id != entry.entry_id
+        )
+        if not taken:
+            unique_id = candidate
+    if data_updates or unique_id != entry.unique_id:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, **data_updates}, unique_id=unique_id
+        )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
