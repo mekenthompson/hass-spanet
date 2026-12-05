@@ -14,11 +14,12 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_DEVICE_ID, DOMAIN
 from .identity import normalize_email
+from .migrate import async_migrate_binary_sensors
 from .spanet import SpaNet, SpaNetApiError, SpaNetAuthFailed
 from .coordinator import Coordinator
 from .data import SpaNetConfigEntry, SpaNetData
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.CLIMATE, Platform.SWITCH, Platform.SELECT, Platform.FAN, Platform.LIGHT, Platform.NUMBER, Platform.TIME]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.CLIMATE, Platform.SWITCH, Platform.SELECT, Platform.FAN, Platform.LIGHT, Platform.NUMBER, Platform.TIME]
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -76,6 +77,9 @@ async def async_setup_entry(
 
     config_entry.runtime_data = SpaNetData(
         spanet, [coordinator for _, coordinator in ready_spas]
+    )
+    async_migrate_binary_sensors(
+        hass, config_entry, config_entry.runtime_data.coordinators
     )
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
