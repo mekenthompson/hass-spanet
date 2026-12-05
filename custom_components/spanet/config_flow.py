@@ -154,8 +154,8 @@ class OptionsFlowHandler(OptionsFlowWithReload):
     def _discover_pumps(self):
         """Map human-readable form labels to stable spa+number keys."""
         found = {}
-        data = self.hass.data.get(DOMAIN, {})
-        coordinators = data.get("spas", [])
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        coordinators = getattr(runtime, "coordinators", [])
         # If account contains multiple spas, names keep the form readable.
         for coordinator in coordinators:
             if coordinator.config_entry.entry_id != self.config_entry.entry_id:

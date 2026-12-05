@@ -20,6 +20,10 @@ from .const import *
 from .entity import SpaEntity
 from .pump_modes import normalize_pump_mode, has_mode_sensor
 
+# Coordinator-based: reads are centralised, commands are queued per spa.
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -27,7 +31,7 @@ async def async_setup_entry(
 ) -> bool:
     entities = []
 
-    for coordinator in hass.data[DOMAIN]["spas"]:
+    for coordinator in config_entry.runtime_data.coordinators:
         entities += [
             SpaTemperatureSensor(coordinator, "Water Temperature", SK_WATERTEMP),
             SpaTemperatureSensor(coordinator, "Set Temperature", SK_SETTEMP),
@@ -51,7 +55,6 @@ class SpaSensor(SpaEntity):
 
     def __init__(self, coordinator, name, status_id) -> None:
         super().__init__(coordinator, "sensor", name)
-        self.hass = coordinator.hass
         self._status_id = status_id
 
 
