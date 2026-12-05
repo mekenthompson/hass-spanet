@@ -9,7 +9,6 @@ from .const import DOMAIN
 class SpaEntity(CoordinatorEntity):
     def __init__(self, coordinator, entity_type, name) -> None:
         super().__init__(coordinator)
-        self.hass = coordinator.hass
 
         self._attr_unique_id = (
             f"{entity_type}.{self._build_entity_id(coordinator.spa_id + '_' + name)}"

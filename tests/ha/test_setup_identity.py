@@ -100,7 +100,7 @@ async def test_login_rejected_while_running_starts_reauth(hass: HomeAssistant, c
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
-    coordinator = hass.data[DOMAIN]["spas"][0]
+    coordinator = config_entry.runtime_data.coordinators[0]
     # Expire the access token, make the refresh and the fresh login fail.
     coordinator.spanet.token_source.token_data["expires_at"] = int(time.time()) - 10
     cloud.login_error = SpaNetAuthFailed()

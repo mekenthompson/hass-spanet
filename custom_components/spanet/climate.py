@@ -28,6 +28,10 @@ NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_current_temperature")
 PRESET_MODES = [mode.lower() for mode in OPERATION_MODES[1:]]
 
 
+# Coordinator-based: reads are centralised, commands are queued per spa.
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -35,7 +39,7 @@ async def async_setup_entry(
 ) -> bool:
     entities = []
 
-    for coordinator in hass.data[DOMAIN]["spas"]:
+    for coordinator in config_entry.runtime_data.coordinators:
         entities += [
             SpaClimate(coordinator),
         ]

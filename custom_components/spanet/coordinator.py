@@ -102,7 +102,7 @@ class Coordinator(DataUpdateCoordinator):
             return obj
         except (KeyError, IndexError) as exc:
             logger.error("Failed to load data for status key %s", key, exc_info=exc)
-            logger.error("Status: %s", self.state)
+            logger.debug("Status: %s", self.state)
             raise
 
     def get_state_numeric(self, key: str, divisor=1):
@@ -236,10 +236,9 @@ class Coordinator(DataUpdateCoordinator):
         self.async_update_listeners()
 
     async def set_operation_mode(self, mode: str):
+        if mode not in OPERATION_MODES[1:]:
+            raise ValueError(f"Unknown SpaNET operation mode: {mode!r}")
         modeIndex = OPERATION_MODES.index(mode)
-        if modeIndex < 0:
-            logger.error(f"Unknown operation mode: {mode}")
-            return
 
         self.run_background(self.spa.set_operation_mode(modeIndex))
         self.state[SK_OPERATION_MODE] = mode
@@ -247,10 +246,9 @@ class Coordinator(DataUpdateCoordinator):
         self.async_update_listeners()
 
     async def set_power_save(self, mode: str):
+        if mode not in POWER_SAVE[1:]:
+            raise ValueError(f"Unknown SpaNET power save mode: {mode!r}")
         modeIndex = POWER_SAVE.index(mode)
-        if modeIndex < 0:
-            logger.error(f"Unknown power save: {mode}")
-            return
 
         self.run_background(self.spa.set_power_save(modeIndex))
         self.state[SK_POWER_SAVE] = mode
@@ -265,10 +263,9 @@ class Coordinator(DataUpdateCoordinator):
         self.async_update_listeners()
 
     async def set_heat_pump(self, mode: str):
+        if mode not in HEAT_PUMP:
+            raise ValueError(f"Unknown SpaNET heat pump mode: {mode!r}")
         modeIndex = HEAT_PUMP.index(mode)
-        if modeIndex < 0:
-            logger.error(f"Unknown heat pump: {mode}")
-            return
 
         self.run_background(self.spa.set_heat_pump(modeIndex))
         self.state[SK_HEAT_PUMP] = mode
@@ -484,12 +481,14 @@ class Coordinator(DataUpdateCoordinator):
         operation_mode = self.fuzzyFind(OPERATION_MODES, settingsSummary.get("operationMode"))
         self.state[SK_OPERATION_MODE] = operation_mode
 
-        power_save = int(settingsSummary.get("powersaveTimer", {}).get("mode"))
-        self.state[SK_POWER_SAVE] = POWER_SAVE[power_save]
+        self.state[SK_POWER_SAVE] = self._lookup(
+            POWER_SAVE, (settingsSummary.get("powersaveTimer") or {}).get("mode")
+        )
 
         if self.config_entry.options.get(OPT_ENABLE_HEAT_PUMP, False):
-            heat_pump = int(settingsSummary.get("heatPumpMode"))
-            self.state[SK_HEAT_PUMP] = HEAT_PUMP[heat_pump]
+            self.state[SK_HEAT_PUMP] = self._lookup(
+                HEAT_PUMP, settingsSummary.get("heatPumpMode")
+            )
 
             element_boost = settingsSummary.get("hpElementBoost")
             self.state[SK_ELEMENT_BOOST] = "on" if element_boost == "1" else "off"
@@ -548,9 +547,19 @@ class Coordinator(DataUpdateCoordinator):
         self.state[SK_SANITISE_TIME] = data.get("sanitiseTime")
 
     def fuzzyFind(self, modes, mode):
+        if not isinstance(mode, str) or not mode:
+            return None
         for m in modes:
             if m.lower().startswith(mode.lower()):
                 return m
         return None
+
+    @staticmethod
+    def _lookup(options, index):
+        """Map a numeric API value to its label; None if missing or unknown."""
+        try:
+            return options[int(index)]
+        except (TypeError, ValueError, IndexError):
+            return None
 
 
