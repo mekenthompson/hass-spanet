@@ -36,7 +36,11 @@ async def async_setup_entry(
             if v["hasSwitch"] or coordinator.is_forced_single_speed_switch(k, v):
                 entities.append(SpaSwitch(coordinator, f"Pump {k}", f"{SK_PUMPS}.{k}.state", partial(coordinator.set_pump, k)))
 
-        entities.append(SpaSwitch(coordinator, f"Lights", f"{SK_LIGHTS}.state", coordinator.set_lights))
+        lights = SpaSwitch(coordinator, f"Lights", f"{SK_LIGHTS}.state", coordinator.set_lights)
+        # The light entity has full control; this on/off switch duplicates
+        # it, so new installs get it disabled (existing ones keep theirs).
+        lights._attr_entity_registry_enabled_default = False
+        entities.append(lights)
 
         # One-touch sanitise / clean cycle (on = start the 20-min cycle, off = cancel).
         entities.append(SpaSwitch(coordinator, "Sanitise", SK_SANITISE, coordinator.set_sanitise))
