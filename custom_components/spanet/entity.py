@@ -32,17 +32,28 @@ def translation_for(name: str) -> tuple[str, dict[str, str] | None]:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_"), None
 
 
+def unique_name(name: str) -> str:
+    """Name used in the unique id.
+
+    Unique ids drop non-alphanumerics, so "Pump -1" (circulation) and
+    "Pump 1" would both become "...Pump1". The circulation pump always
+    spells the minus sign "m" ("...Pumpm1"), whichever pumps the cloud
+    reports; migrate.async_migrate_circulation_ids moves old entries.
+    """
+    return name.replace("-", "m")
+
+
 class SpaEntity(CoordinatorEntity):
     _attr_has_entity_name = True
 
     def __init__(self, coordinator, entity_type, name) -> None:
         super().__init__(coordinator)
 
+        self._entity_type = entity_type
+        self.source_name = name
         # The unique id keeps the original English name so existing
         # entities (and their entity ids) are untouched.
-        self._attr_unique_id = (
-            f"{entity_type}.{self._build_entity_id(coordinator.spa_id + '_' + name)}"
-        )
+        self.set_unique_name(unique_name(name))
         key, placeholders = translation_for(name)
         self._attr_translation_key = key
         if placeholders:
@@ -50,6 +61,11 @@ class SpaEntity(CoordinatorEntity):
 
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.spa_id)},
+        )
+
+    def set_unique_name(self, name: str) -> None:
+        self._attr_unique_id = (
+            f"{self._entity_type}.{self._build_entity_id(self.coordinator.spa_id + '_' + name)}"
         )
 
     def _build_entity_id(self, name):
