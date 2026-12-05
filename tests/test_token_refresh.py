@@ -128,6 +128,9 @@ class FakeResponse:
     async def text(self):
         return ""
 
+    def release(self):
+        self.released = True
+
 
 class FakeSession:
     def __init__(self, statuses):
@@ -140,6 +143,14 @@ class FakeSession:
 
 
 class RevokedTokenTests(unittest.IsolatedAsyncioTestCase):
+    async def test_late_rejection_does_not_discard_a_newer_token(self):
+        source = api.TokenSource(FakeClient(), make_token(3600, "old"), "device")
+        source.token_data["access_token"] = "new"
+        source.invalidate("old")
+        self.assertGreater(source.token_data["expires_at"], 0)
+        source.invalidate("new")
+        self.assertEqual(source.token_data["expires_at"], 0)
+
     async def test_401_gets_a_new_token_and_retries_once(self):
         source = api.TokenSource(FakeClient(), make_token(3600, "old"), "device")
         session = FakeSession([401, 200])

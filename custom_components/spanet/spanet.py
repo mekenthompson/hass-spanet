@@ -261,13 +261,16 @@ class HttpClient:
     async def _request(self, method, path, payload, requires_json=False):
         kwargs = {} if payload is None else {"data": json.dumps(payload)}
         send = getattr(self.session, method)
-        response = await send(BASE_URL + path, headers=await self.build_headers(), **kwargs)
+        headers = await self.build_headers()
+        response = await send(BASE_URL + path, headers=headers, **kwargs)
         if response.status == 401 and self.token_source is not None:
             # The token was revoked before its expiry time: get a new one
             # (refresh, or sign in again) and retry once.
-            self.token_source.invalidate()
+            response.release()
+            self.token_source.invalidate(headers.get("Authorization", "").removeprefix("Bearer "))
             response = await send(BASE_URL + path, headers=await self.build_headers(), **kwargs)
             if response.status == 401:
+                response.release()
                 raise SpaNetAuthFailed(f"SpaNET rejected the access token for {path}")
         return await self.check_response(response, requires_json)
 
@@ -318,9 +321,14 @@ class TokenSource:
         self.token_data.update(token)
         self.token_data["expires_at"] = decoded["exp"]
 
-    def invalidate(self) -> None:
-        """Force a refresh on the next request (the server rejected the token)."""
-        self.token_data["expires_at"] = 0
+    def invalidate(self, rejected_token: str) -> None:
+        """Force a refresh on the next request (the server rejected the token).
+
+        Only if the rejected token is still the current one: when several
+        requests fail together, the first refresh must not be thrown away.
+        """
+        if self.token_data.get("access_token") == rejected_token:
+            self.token_data["expires_at"] = 0
 
     def _is_fresh(self) -> bool:
         return self.token_data["expires_at"] > int(time.time()) + self.REFRESH_MARGIN
