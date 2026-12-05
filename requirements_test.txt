@@ -1,1 +1,2 @@
-pytest-homeassistant-custom-component
+# Pinned: newer Home Assistant releases can break the test harness.
+pytest-homeassistant-custom-component==0.13.375
