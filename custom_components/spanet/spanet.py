@@ -31,6 +31,15 @@ class SpaNetApiError(SpaNetException):
         self.response = response
         super().__init__(f"API Error {response.status}: {body}")
 
+# Statuses that mean SpaNET rejected the credentials or token. Anything
+# else (202 "busy", 408, 429, 5xx...) is a temporary cloud problem.
+AUTH_REJECTED_STATUSES = frozenset({400, 401, 403})
+
+
+def is_auth_rejection(exc: SpaNetApiError) -> bool:
+    return getattr(exc.response, "status", None) in AUTH_REJECTED_STATUSES
+
+
 class SpaNetResponseError(SpaNetException):
     """SpaNet response error"""
     def __init__(self, response, message):
@@ -205,9 +214,9 @@ class SpaNet:
             if not isinstance(login_data, dict) or "access_token" not in login_data:
                 raise SpaNetAuthFailed()
         except SpaNetApiError as exc:
-            # An HTTP 202 or server outage is a temporary cloud failure,
-            # not proof that the user's credentials are incorrect.
-            if exc.response.status == 202 or exc.response.status >= 500:
+            # A 202 "busy", rate limit or server outage is a temporary cloud
+            # failure, not proof that the user's credentials are incorrect.
+            if not is_auth_rejection(exc):
                 raise
             raise SpaNetAuthFailed(exc) from exc
         except (aiohttp.ClientError, TimeoutError):
@@ -241,16 +250,26 @@ class HttpClient:
         self.token_source = token_source
 
     async def post(self, path, payload):
-        response = await self.session.post(BASE_URL + path, data=json.dumps(payload), headers=await self.build_headers())
-        return await self.check_response(response)
+        return await self._request("post", path, payload)
 
     async def put(self, path, payload):
-        response = await self.session.put(BASE_URL + path, data=json.dumps(payload), headers=await self.build_headers())
-        return await self.check_response(response)
+        return await self._request("put", path, payload)
 
     async def get(self, path):
-        response = await self.session.get(BASE_URL + path, headers=await self.build_headers())
-        return await self.check_response(response, True)
+        return await self._request("get", path, None, requires_json=True)
+
+    async def _request(self, method, path, payload, requires_json=False):
+        kwargs = {} if payload is None else {"data": json.dumps(payload)}
+        send = getattr(self.session, method)
+        response = await send(BASE_URL + path, headers=await self.build_headers(), **kwargs)
+        if response.status == 401 and self.token_source is not None:
+            # The token was revoked before its expiry time: get a new one
+            # (refresh, or sign in again) and retry once.
+            self.token_source.invalidate()
+            response = await send(BASE_URL + path, headers=await self.build_headers(), **kwargs)
+            if response.status == 401:
+                raise SpaNetAuthFailed(f"SpaNET rejected the access token for {path}")
+        return await self.check_response(response, requires_json)
 
     async def build_headers(self):
         headers = {
@@ -299,6 +318,10 @@ class TokenSource:
         self.token_data.update(token)
         self.token_data["expires_at"] = decoded["exp"]
 
+    def invalidate(self) -> None:
+        """Force a refresh on the next request (the server rejected the token)."""
+        self.token_data["expires_at"] = 0
+
     def _is_fresh(self) -> bool:
         return self.token_data["expires_at"] > int(time.time()) + self.REFRESH_MARGIN
 
@@ -331,7 +354,7 @@ class TokenSource:
                 "userDeviceId": self.token_data["device_id"]
             })
         except SpaNetApiError as exc:
-            if exc.response.status == 202 or exc.response.status >= 500:
+            if not is_auth_rejection(exc):
                 raise
             raise SpaNetAuthFailed(exc) from exc
         if not isinstance(response, dict) or "access_token" not in response:

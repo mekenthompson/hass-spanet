@@ -116,3 +116,14 @@ async def test_login_rejected_while_running_starts_reauth(hass: HomeAssistant, c
 
     flows = hass.config_entries.flow.async_progress()
     assert [f["context"]["source"] for f in flows] == [SOURCE_REAUTH]
+
+
+async def test_rate_limited_login_at_setup_retries_instead_of_reauth(hass: HomeAssistant, cloud, config_entry) -> None:
+    from homeassistant.config_entries import ConfigEntryState
+    from conftest import api_error
+
+    cloud.login_error = api_error(429)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert not hass.config_entries.flow.async_progress()

@@ -100,6 +100,59 @@ class TokenRefreshTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(api.SpaNetApiError):
             await source.token()
 
+    async def test_rate_limited_refresh_is_not_a_login_problem(self):
+        from types import SimpleNamespace
+
+        class LimitedClient(FakeClient):
+            async def post(self, path, payload):
+                raise api.SpaNetApiError(SimpleNamespace(status=429), "")
+
+        async def relogin():
+            raise AssertionError("must not sign in again on a 429")
+
+        source = api.TokenSource(LimitedClient(), make_token(-30), "device", relogin=relogin)
+        with self.assertRaises(api.SpaNetApiError):
+            await source.token()
+
+
+class FakeResponse:
+    def __init__(self, status, body=None):
+        self.status = status
+        self.headers = {"Content-Type": "application/json"}
+        self._body = body if body is not None else {}
+        self.url = "fixture"
+
+    async def json(self):
+        return self._body
+
+    async def text(self):
+        return ""
+
+
+class FakeSession:
+    def __init__(self, statuses):
+        self.statuses = list(statuses)
+        self.auth_headers = []
+
+    async def get(self, url, headers=None, **kwargs):
+        self.auth_headers.append(headers.get("Authorization"))
+        return FakeResponse(self.statuses.pop(0), {"ok": True})
+
+
+class RevokedTokenTests(unittest.IsolatedAsyncioTestCase):
+    async def test_401_gets_a_new_token_and_retries_once(self):
+        source = api.TokenSource(FakeClient(), make_token(3600, "old"), "device")
+        session = FakeSession([401, 200])
+        data = await api.HttpClient(session, source).get("/Dashboard/1")
+        self.assertEqual(data, {"ok": True})
+        self.assertEqual(len(session.auth_headers), 2)
+        self.assertNotEqual(session.auth_headers[0], session.auth_headers[1])
+
+    async def test_repeated_401_is_an_auth_failure(self):
+        source = api.TokenSource(FakeClient(), make_token(3600), "device")
+        with self.assertRaises(api.SpaNetAuthFailed):
+            await api.HttpClient(FakeSession([401, 401]), source).get("/Dashboard/1")
+
 
 if __name__ == "__main__":
     unittest.main()
