@@ -84,7 +84,8 @@ jobs:
           sys.path.insert(0, "/test")
           from custom_components.spanet import (
               coordinator, sensor, select, switch, spanet, pump_modes,
-              pump_options, config_flow,
+              pump_options, config_flow, binary_sensor, migrate,
+              diagnostics, climate,
           )
           assert not hasattr(select, "ENABLE_EXPERIMENTAL_V2_PUMP_SELECT")
           print("PASS: SpaNET modules and options flow import in Home Assistant")
