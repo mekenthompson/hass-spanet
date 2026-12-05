@@ -69,24 +69,6 @@
       "set_temperature": {
         "name": "Set temperature"
       },
-      "heater": {
-        "name": "Heater"
-      },
-      "sanitise": {
-        "name": "Sanitise"
-      },
-      "sleeping": {
-        "name": "Sleeping"
-      },
-      "filtering": {
-        "name": "Filtering"
-      },
-      "pump": {
-        "name": "Pump {number}"
-      },
-      "circulation_pump": {
-        "name": "Circulation pump"
-      },
       "pump_mode": {
         "name": "Pump {number} mode"
       },
@@ -162,6 +144,32 @@
       "sanitise_time": {
         "name": "Sanitise time"
       }
+    },
+    "binary_sensor": {
+      "heater": {
+        "name": "Heater"
+      },
+      "sanitise": {
+        "name": "Sanitise"
+      },
+      "sleeping": {
+        "name": "Sleeping"
+      },
+      "filtering": {
+        "name": "Filtering"
+      },
+      "pump": {
+        "name": "Pump {number}"
+      },
+      "circulation_pump": {
+        "name": "Circulation pump"
+      }
+    }
+  },
+  "issues": {
+    "binary_sensors_moved": {
+      "title": "SpaNET status entities moved to binary sensors",
+      "description": "Heater, sanitise, sleeping, filtering and pump status are now binary sensors, so their entity IDs changed domain. Update any dashboards, automations and scripts that use the old IDs:\n\n{entities}\n\nDismiss this message when you are done."
     }
   }
 }
