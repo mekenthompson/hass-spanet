@@ -25,7 +25,7 @@ async def test_circulation_pump_is_named(hass: HomeAssistant, cloud, config_entr
     """SpaNET reports the circulation pump as number -1 ("Pump -1")."""
     await _setup(hass, config_entry)
     registry = er.async_get(hass)
-    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pump1")
+    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pumpm1")
     assert entity_id == "binary_sensor.test_spa_circulation_pump"
     assert hass.states.get(entity_id).name == "Test Spa Circulation pump"
 
@@ -47,6 +47,7 @@ async def test_existing_entity_ids_are_kept(hass: HomeAssistant, cloud, config_e
     registry.async_get_or_create(
         "sensor", DOMAIN, "sensor.4242_Pump1",
         suggested_object_id="spa_pump1", config_entry=config_entry,
+        original_name="Test Spa Pump -1",
     )
     await _setup(hass, config_entry)
     assert hass.states.get("switch.legacy_lights") is not None
@@ -64,3 +65,57 @@ async def test_every_entity_has_a_translated_name(hass: HomeAssistant, cloud, co
             continue
         name = hass.states.get(entry.entity_id).name
         assert name.startswith("Test Spa ") and "{" not in name, (entry.entity_id, name)
+
+
+async def test_pump_1_and_circulation_pump_both_exist(hass: HomeAssistant, cloud, config_entry, caplog) -> None:
+    """Pump 1 and pump -1 used to share one unique id; the second was dropped."""
+    pumps = cloud.responses["/PumpsAndBlower/Get/4242"]["pumpAndBlower"]["pumps"]
+    pumps[0]["canSwitchOn"] = False  # pump 1 becomes a status-only binary sensor too
+    await _setup(hass, config_entry)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pump1") == "binary_sensor.test_spa_pump_1"
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pumpm1") == "binary_sensor.test_spa_circulation_pump"
+    assert "does not generate unique IDs" not in caplog.text
+
+
+async def test_user_given_names_are_kept_verbatim(hass: HomeAssistant, cloud, config_entry) -> None:
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "switch", DOMAIN, "switch.4242_Pump1", suggested_object_id="spa_pump1", config_entry=config_entry
+    )
+    registry.async_update_entity(entry.entity_id, name="Jets")
+    await _setup(hass, config_entry)
+    assert hass.states.get("switch.spa_pump1").name == "Jets"
+
+
+async def test_circulation_pump_id_does_not_depend_on_other_pumps(hass: HomeAssistant, cloud, config_entry) -> None:
+    """With pump 1 missing from the reply, pump -1 must not take pump 1's id."""
+    pumps = cloud.responses["/PumpsAndBlower/Get/4242"]["pumpAndBlower"]["pumps"]
+    pumps[:] = [p for p in pumps if str(p["pumpNumber"]) != "1"]
+    await _setup(hass, config_entry)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pump1") is None
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pumpm1") == "binary_sensor.test_spa_circulation_pump"
+
+
+async def test_old_circulation_entries_get_their_own_id(hass: HomeAssistant, cloud, config_entry) -> None:
+    """Old ids "...Pump1" are re-keyed by the stored original name, keeping entity ids."""
+    registry = er.async_get(hass)
+    circ = registry.async_get_or_create(
+        "binary_sensor", DOMAIN, "binary_sensor.4242_Pump1", suggested_object_id="spa_pump1",
+        config_entry=config_entry, original_name="Circulation pump",
+        translation_key="circulation_pump",
+    )
+    jets = registry.async_get_or_create(
+        "switch", DOMAIN, "switch.4242_Pump1", suggested_object_id="spa_jets",
+        config_entry=config_entry, original_name="Test Spa Pump 1",
+    )
+    old_sensor = registry.async_get_or_create(
+        "sensor", DOMAIN, "sensor.4242_Pump1Mode", suggested_object_id="spa_circ_mode",
+        config_entry=config_entry, original_name="Test Spa Pump -1 Mode",
+    )
+    await _setup(hass, config_entry)
+    assert registry.async_get(jets.entity_id).unique_id == "switch.4242_Pump1"
+    assert registry.async_get(circ.entity_id).unique_id == "binary_sensor.4242_Pumpm1"
+    assert hass.states.get("binary_sensor.spa_pump1").state == "on"
+    assert registry.async_get(old_sensor.entity_id).unique_id == "sensor.4242_Pumpm1Mode"
