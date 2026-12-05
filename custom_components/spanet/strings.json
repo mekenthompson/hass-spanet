@@ -46,5 +46,21 @@
       "unsupported_pump": "This controller reports an unsupported or non-controllable pump. Two-speed controls were not enabled.",
       "confirmation_required": "Please confirm the hardware is two-speed before enabling its controls."
     }
+  },
+  "entity": {
+    "climate": {
+      "spa": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "normal": "Normal",
+              "economy": "Economy",
+              "away": "Away",
+              "weekend": "Weekend"
+            }
+          }
+        }
+      }
+    }
   }
 }
