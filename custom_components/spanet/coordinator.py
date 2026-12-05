@@ -5,7 +5,6 @@ from .pump_readback import readback_until_confirmed
 from typing import Any
 import logging
 from datetime import timedelta
-import async_timeout
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -360,7 +359,7 @@ class Coordinator(DataUpdateCoordinator):
         try:
             if not self.spa:
                 self.spa = await self.spanet.get_spa(self.spa_id)
-            async with async_timeout.timeout(10):
+            async with asyncio.timeout(10):
                 await self.refresh_state()
 
         except SpaNetApiError as exc:
