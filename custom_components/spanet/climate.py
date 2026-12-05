@@ -57,7 +57,6 @@ class SpaClimate(SpaEntity, ClimateEntity):
     _attr_target_temperature_step = 0.2
     _attr_max_temp = 41.0
     _attr_min_temp = 5
-    _attr_translation_key = "spa"
     if NATIVE_TEMPERATURE_API:
         _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     else:
@@ -65,7 +64,9 @@ class SpaClimate(SpaEntity, ClimateEntity):
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, "climate", "Climate")
-        self._attr_name = coordinator.spa_name
+        # The main feature of the device: named after the spa itself.
+        self._attr_name = None
+        self._attr_translation_key = "spa"
 
     @property
     def hvac_action(self) -> HVACAction | str | None:
