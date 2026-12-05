@@ -48,11 +48,9 @@ async def async_setup_entry(
     except SpaNetApiError as exc:
         # Authentication/device-list HTTP 202 is a temporary service failure.
         # Let Home Assistant retry rather than treating it as bad credentials.
-        if exc.response.status == 202 or exc.response.status >= 500:
-            raise ConfigEntryNotReady(
-                f"SpaNET cloud unavailable (HTTP {exc.response.status})"
-            ) from exc
-        raise
+        raise ConfigEntryNotReady(
+            f"SpaNET cloud unavailable (HTTP {exc.response.status})"
+        ) from exc
     except (aiohttp.ClientError, TimeoutError) as exc:
         raise ConfigEntryNotReady(f"SpaNET cloud unreachable: {exc}") from exc
     # Build an entire ready snapshot before publishing any coordinator.
