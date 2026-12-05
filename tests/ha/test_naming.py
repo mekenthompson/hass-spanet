@@ -25,8 +25,8 @@ async def test_circulation_pump_is_named(hass: HomeAssistant, cloud, config_entr
     """SpaNET reports the circulation pump as number -1 ("Pump -1")."""
     await _setup(hass, config_entry)
     registry = er.async_get(hass)
-    entity_id = registry.async_get_entity_id("sensor", DOMAIN, "sensor.4242_Pump1")
-    assert entity_id == "sensor.test_spa_circulation_pump"
+    entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pump1")
+    assert entity_id == "binary_sensor.test_spa_circulation_pump"
     assert hass.states.get(entity_id).name == "Test Spa Circulation pump"
 
 
@@ -50,7 +50,8 @@ async def test_existing_entity_ids_are_kept(hass: HomeAssistant, cloud, config_e
     )
     await _setup(hass, config_entry)
     assert hass.states.get("switch.legacy_lights") is not None
-    assert hass.states.get("sensor.spa_pump1") is not None
+    # Status sensors moved domain but keep their object id.
+    assert hass.states.get("binary_sensor.spa_pump1") is not None
 
 
 async def test_every_entity_has_a_translated_name(hass: HomeAssistant, cloud, config_entry) -> None:

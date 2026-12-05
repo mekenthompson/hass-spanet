@@ -1,10 +1,6 @@
 """SpaNet Sensors"""
 from __future__ import annotations
 
-from homeassistant.components.binary_sensor import (
-    BinarySensorEntity,
-    BinarySensorDeviceClass,
-)
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -35,17 +31,11 @@ async def async_setup_entry(
         entities += [
             SpaTemperatureSensor(coordinator, "Water Temperature", SK_WATERTEMP),
             SpaTemperatureSensor(coordinator, "Set Temperature", SK_SETTEMP),
-            SpaBinarySensor(coordinator, "Heater", SK_HEATER),
-            SpaBinarySensor(coordinator, "Sanitise", SK_SANITISE),
-            SpaBinarySensor(coordinator, "Sleeping", SK_SLEEPING),
-            SpaBinarySensor(coordinator, "Filtering", SK_FILTERING),
         ]
 
         for k, v in coordinator.get_state(SK_PUMPS).items():
             if has_mode_sensor(v) or coordinator.is_pump_mode_control_enabled(k, v):
                 entities.append(SpaPumpModeSensor(coordinator, k))
-            if not v["hasSwitch"]:
-                entities.append(SpaBinarySensor(coordinator, f"Pump {k}", f"pumps.{k}.state"))
 
     async_add_entity(entities)
 
@@ -97,22 +87,3 @@ class SpaTemperatureSensor(SpaSensor, SensorEntity):
         if value is None or value == "":
             return None
         return int(value) / 10
-
-
-class SpaBinarySensor(SpaSensor, BinarySensorEntity):
-    """A binary sensor"""
-
-    _attr_device_class = BinarySensorDeviceClass.RUNNING
-
-    @property
-    def is_on(self):
-        value = self.coordinator.get_state(self._status_id)
-        if value is None:
-            return None
-        if value == "on":
-            return True
-        if value == "off":
-            return False
-        if value == "auto":
-            return False
-        return int(value) == 1
