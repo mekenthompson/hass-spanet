@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 from .const import *
-from .spanet import SpaNetApiError, SpaNetAuthFailed
+from .spanet import SpaNetApiError, SpaNetAuthFailed, SpaNetException
 from .scheduler import Scheduler
 from .pump_options import (
     configured_mode,
@@ -362,7 +362,7 @@ class Coordinator(DataUpdateCoordinator):
 
         except SpaNetAuthFailed as exc:
             raise ConfigEntryAuthFailed("SpaNET rejected the saved login") from exc
-        except SpaNetApiError as exc:
+        except SpaNetException as exc:
             raise UpdateFailed(f"Failed updating SpaNET: {exc}") from exc
 
     async def refresh_state(self):

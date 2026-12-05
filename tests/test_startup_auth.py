@@ -61,6 +61,13 @@ class AuthRetryTests(unittest.IsolatedAsyncioTestCase):
                 await api.SpaNet(object()).authenticate("fixture", "fixture", "device")
         self.assertEqual(ctx.exception.response.status, 202)
 
+    async def test_rate_limited_login_is_not_reported_as_bad_credentials(self):
+        client = FakeClient(login_status=429)
+        with patch.object(api, "HttpClient", return_value=client):
+            with self.assertRaises(api.SpaNetApiError) as ctx:
+                await api.SpaNet(object()).authenticate("fixture", "fixture", "device")
+        self.assertNotIsInstance(ctx.exception, api.SpaNetAuthFailed)
+
     async def test_network_error_is_not_reported_as_bad_credentials(self):
         import aiohttp
 
