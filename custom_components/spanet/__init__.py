@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import uuid
 
+import aiohttp
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -47,6 +49,8 @@ async def async_setup_entry(
                 f"SpaNET cloud unavailable (HTTP {exc.response.status})"
             ) from exc
         raise
+    except (aiohttp.ClientError, TimeoutError) as exc:
+        raise ConfigEntryNotReady(f"SpaNET cloud unreachable: {exc}") from exc
     # Build an entire ready snapshot before publishing any coordinator.
     # When an API endpoint returns transient 202, first_refresh raises
     # ConfigEntryNotReady and HA retries setup automatically. Keeping the
