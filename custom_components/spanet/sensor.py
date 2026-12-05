@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 
 from .const import *
-from .entity import SpaEntity
+from .entity import SpaEntity, dedupe_unique_ids
 from .pump_modes import normalize_pump_mode, has_mode_sensor
 
 # Coordinator-based: reads are centralised, commands are queued per spa.
@@ -37,7 +37,7 @@ async def async_setup_entry(
             if has_mode_sensor(v) or coordinator.is_pump_mode_control_enabled(k, v):
                 entities.append(SpaPumpModeSensor(coordinator, k))
 
-    async_add_entity(entities)
+    async_add_entity(dedupe_unique_ids(entities))
 
 
 class SpaSensor(SpaEntity):

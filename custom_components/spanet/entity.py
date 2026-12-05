@@ -32,17 +32,35 @@ def translation_for(name: str) -> tuple[str, dict[str, str] | None]:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_"), None
 
 
+def dedupe_unique_ids(entities) -> list:
+    """Give the circulation pump its own unique id where it would clash.
+
+    Unique ids drop non-alphanumerics, so "Pump -1" (circulation) and
+    "Pump 1" both became "...Pump1" and Home Assistant rejected whichever
+    was added second. Keep the original id (so existing entities stay
+    valid) unless two entities of one platform collide; then the one whose
+    name has a minus sign spells it "m".
+    """
+    counts: dict[str, int] = {}
+    for entity in entities:
+        counts[entity.unique_id] = counts.get(entity.unique_id, 0) + 1
+    for entity in entities:
+        if counts[entity.unique_id] > 1 and "-" in entity.source_name:
+            entity.set_unique_name(entity.source_name.replace("-", "m"))
+    return entities
+
+
 class SpaEntity(CoordinatorEntity):
     _attr_has_entity_name = True
 
     def __init__(self, coordinator, entity_type, name) -> None:
         super().__init__(coordinator)
 
+        self._entity_type = entity_type
+        self.source_name = name
         # The unique id keeps the original English name so existing
         # entities (and their entity ids) are untouched.
-        self._attr_unique_id = (
-            f"{entity_type}.{self._build_entity_id(coordinator.spa_id + '_' + name)}"
-        )
+        self.set_unique_name(name)
         key, placeholders = translation_for(name)
         self._attr_translation_key = key
         if placeholders:
@@ -50,6 +68,11 @@ class SpaEntity(CoordinatorEntity):
 
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.spa_id)},
+        )
+
+    def set_unique_name(self, name: str) -> None:
+        self._attr_unique_id = (
+            f"{self._entity_type}.{self._build_entity_id(self.coordinator.spa_id + '_' + name)}"
         )
 
     def _build_entity_id(self, name):

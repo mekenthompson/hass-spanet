@@ -64,3 +64,24 @@ async def test_every_entity_has_a_translated_name(hass: HomeAssistant, cloud, co
             continue
         name = hass.states.get(entry.entity_id).name
         assert name.startswith("Test Spa ") and "{" not in name, (entry.entity_id, name)
+
+
+async def test_pump_1_and_circulation_pump_both_exist(hass: HomeAssistant, cloud, config_entry, caplog) -> None:
+    """Pump 1 and pump -1 used to share one unique id; the second was dropped."""
+    pumps = cloud.responses["/PumpsAndBlower/Get/4242"]["pumpAndBlower"]["pumps"]
+    pumps[0]["canSwitchOn"] = False  # pump 1 becomes a status-only binary sensor too
+    await _setup(hass, config_entry)
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pump1") == "binary_sensor.test_spa_pump_1"
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, "binary_sensor.4242_Pumpm1") == "binary_sensor.test_spa_circulation_pump"
+    assert "does not generate unique IDs" not in caplog.text
+
+
+async def test_user_given_names_are_kept_verbatim(hass: HomeAssistant, cloud, config_entry) -> None:
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "switch", DOMAIN, "switch.4242_Pump1", suggested_object_id="spa_pump1", config_entry=config_entry
+    )
+    registry.async_update_entity(entry.entity_id, name="Jets")
+    await _setup(hass, config_entry)
+    assert hass.states.get("switch.spa_pump1").name == "Jets"

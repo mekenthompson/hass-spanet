@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 
 from .const import *
-from .entity import SpaEntity
+from .entity import SpaEntity, dedupe_unique_ids
 
 import logging
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ async def async_setup_entry(
         if SK_LOCK in coordinator.state:
             entities.append(SpaSelect(coordinator, "Keypad Lock", SK_LOCK, LOCK_MODES, coordinator.set_lock))
 
-    async_add_entity(entities)
+    async_add_entity(dedupe_unique_ids(entities))
 
 
 class SpaSelect(SpaEntity, SelectEntity):

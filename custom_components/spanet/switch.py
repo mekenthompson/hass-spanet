@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import *
-from .entity import SpaEntity
+from .entity import SpaEntity, dedupe_unique_ids
 from .pump_modes import switch_on_from_status
 
 def partial(callback, arg1):
@@ -51,7 +51,7 @@ async def async_setup_entry(
         if config_entry.options.get(OPT_ENABLE_HEAT_PUMP, False):
            entities.append(SpaSwitch(coordinator, "Element Boost", SK_ELEMENT_BOOST, coordinator.set_element_boost))
 
-    async_add_entity(entities)
+    async_add_entity(dedupe_unique_ids(entities))
 
 class SpaSwitch(SpaEntity, SwitchEntity):
     """A switch"""

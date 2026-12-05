@@ -13,6 +13,10 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
+def _strip(value: str) -> str:
+    return "".join(c for c in value if c.isalnum() or c == "_")
+
+
 @callback
 def async_migrate_binary_sensors(hass: HomeAssistant, entry, coordinators) -> None:
     """Re-register on/off status entities in the binary_sensor domain.
@@ -26,13 +30,20 @@ def async_migrate_binary_sensors(hass: HomeAssistant, entry, coordinators) -> No
     registry = er.async_get(hass)
     moved: list[str] = []
     for coordinator in coordinators:
-        for name, _key in binary_sensor_names(coordinator):
-            suffix = "".join(c for c in f"{coordinator.spa_id}_{name}" if c.isalnum() or c == "_")
+        names = [name for name, _key in binary_sensor_names(coordinator)]
+        stripped = [_strip(name) for name in names]
+        # "Pump 1" and "Pump -1" shared one old unique id; it belonged to
+        # whichever was added first, give it to "Pump 1" (no minus sign).
+        for name in sorted(names, key=lambda n: "-" in n):
+            suffix = _strip(f"{coordinator.spa_id}_{name}")
+            new_name = name
+            if "-" in name and stripped.count(_strip(name)) > 1:
+                new_name = name.replace("-", "m")
             old_id = registry.async_get_entity_id("sensor", DOMAIN, f"sensor.{suffix}")
             if old_id is None:
                 continue
             old = registry.async_get(old_id)
-            new_unique_id = f"binary_sensor.{suffix}"
+            new_unique_id = f"binary_sensor.{_strip(f'{coordinator.spa_id}_{new_name}')}"
             if registry.async_get_entity_id("binary_sensor", DOMAIN, new_unique_id) is None:
                 new = registry.async_get_or_create(
                     "binary_sensor",

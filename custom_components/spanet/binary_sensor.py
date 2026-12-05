@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import *
-from .entity import SpaEntity
+from .entity import SpaEntity, dedupe_unique_ids
 
 # Coordinator-based: reads are centralised, commands are queued per spa.
 PARALLEL_UPDATES = 0
@@ -38,11 +38,11 @@ async def async_setup_entry(
     config_entry: ConfigEntry,
     async_add_entity: AddEntitiesCallback,
 ) -> None:
-    async_add_entity(
+    async_add_entity(dedupe_unique_ids([
         SpaBinarySensor(coordinator, name, key)
         for coordinator in config_entry.runtime_data.coordinators
         for name, key in binary_sensor_names(coordinator)
-    )
+    ]))
 
 
 class SpaBinarySensor(SpaEntity, BinarySensorEntity):
