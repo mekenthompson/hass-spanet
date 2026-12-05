@@ -17,6 +17,10 @@ def partial(callback, arg1):
 
     return m
 
+# Coordinator-based: reads are centralised, commands are queued per spa.
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -24,7 +28,7 @@ async def async_setup_entry(
 ) -> bool:
     entities = []
 
-    for coordinator in hass.data[DOMAIN]["spas"]:
+    for coordinator in config_entry.runtime_data.coordinators:
         for k, v in coordinator.get_state(SK_PUMPS).items():
             # Stage 1: retain the existing switch (and its entity ID) for
             # multi-speed pumps until the V2 command mapping is verified.
@@ -52,7 +56,6 @@ class SpaSwitch(SpaEntity, SwitchEntity):
 
     def __init__(self, coordinator, name, state_key, switch_callback) -> None:
         super().__init__(coordinator, "switch", name)
-        self.hass = coordinator.hass
         self._state_key = state_key
         self._switch_callback = switch_callback
 

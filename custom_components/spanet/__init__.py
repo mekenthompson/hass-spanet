@@ -16,22 +16,20 @@ from .const import CONF_DEVICE_ID, DOMAIN
 from .identity import normalize_email
 from .spanet import SpaNet, SpaNetApiError, SpaNetAuthFailed
 from .coordinator import Coordinator
+from .data import SpaNetConfigEntry, SpaNetData
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.CLIMATE, Platform.SWITCH, Platform.SELECT, Platform.FAN, Platform.LIGHT, Platform.NUMBER, Platform.TIME]
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: SpaNetConfigEntry,
 ) -> bool:
     """Set up spanet from a config entry."""
-
-    if DOMAIN not in hass.data:
-        hass.data[DOMAIN] = {"spas": []}
 
     session = aiohttp_client.async_get_clientsession(hass)
     spanet = SpaNet(session)
     if "email" not in config_entry.data or "password" not in config_entry.data:
-        hass.data[DOMAIN][config_entry.entry_id] = spanet
+        config_entry.runtime_data = SpaNetData(spanet)
         return True
 
     _async_migrate_entry_identity(hass, config_entry)
@@ -58,8 +56,8 @@ async def async_setup_entry(
     # Build an entire ready snapshot before publishing any coordinator.
     # When an API endpoint returns transient 202, first_refresh raises
     # ConfigEntryNotReady and HA retries setup automatically. Keeping the
-    # list local prevents a failed multi-spa attempt from leaking partial
-    # coordinators into the global registry.
+    # list local prevents a failed multi-spa attempt from publishing
+    # partial coordinators.
     ready_spas = []
     for spa in spanet.get_available_spas():
         coordinator = Coordinator(hass, spanet, spa, config_entry)
@@ -78,9 +76,8 @@ async def async_setup_entry(
         )
         coordinator.device = device
 
-    hass.data[DOMAIN][config_entry.entry_id] = spanet
-    hass.data[DOMAIN]["spas"].extend(
-        coordinator for _, coordinator in ready_spas
+    config_entry.runtime_data = SpaNetData(
+        spanet, [coordinator for _, coordinator in ready_spas]
     )
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
@@ -114,20 +111,10 @@ def _async_migrate_entry_identity(hass: HomeAssistant, entry: ConfigEntry) -> No
         )
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry, cleaning up its platforms and coordinators.
+async def async_unload_entry(hass: HomeAssistant, entry: SpaNetConfigEntry) -> bool:
+    """Unload a config entry.
 
-    Previously this was a no-op, so the entry's platforms were never unloaded
-    and its coordinators were left in the shared ``spas`` list. Every reload
-    therefore stacked another set of coordinators that kept polling the SpaNet
-    cloud. Unload the platforms and drop this entry's coordinators/client.
+    Platforms are unloaded here; the coordinators live on entry.runtime_data
+    and their background tasks are tied to the entry, so both go with it.
     """
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN]["spas"] = [
-            coordinator
-            for coordinator in hass.data[DOMAIN]["spas"]
-            if coordinator.config_entry.entry_id != entry.entry_id
-        ]
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
