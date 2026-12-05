@@ -2,6 +2,7 @@
 
 Based on https://github.com/BlaT2512/spanet-api/issues/4
 """
+import asyncio
 import logging
 import json
 import jwt
@@ -267,9 +268,14 @@ class HttpClient:
         raise SpaNetApiError(response, body)
 
 class TokenSource:
+    # Refresh this many seconds before the access token expires, so a request
+    # never goes out with a token that lapses in flight.
+    REFRESH_MARGIN = 60
+
     def __init__(self, client, token, device_id):
         self.token_data = {"device_id": device_id}
         self.client = client
+        self._refresh_lock = asyncio.Lock()
         self.update(token)
 
     def update(self, token):
@@ -277,16 +283,26 @@ class TokenSource:
         self.token_data.update(token)
         self.token_data["expires_at"] = decoded["exp"]
 
+    def _is_fresh(self) -> bool:
+        return self.token_data["expires_at"] > int(time.time()) + self.REFRESH_MARGIN
+
     async def token(self):
-        expire_threshold = int(time.time()) - 60
-        if self.token_data["expires_at"] > expire_threshold:
+        if self._is_fresh():
             return self.token_data["access_token"]
 
-        response = await self.client.post("/OAuth/Token", {
-            "refreshToken": self.token_data["refresh_token"],
-            "userDeviceId": self.token_data["device_id"]
-        })
+        # Background writes and the poller can ask for a token at the same
+        # time; only one of them should spend the refresh token.
+        async with self._refresh_lock:
+            if self._is_fresh():
+                return self.token_data["access_token"]
 
-        self.update(response)
-        logger.debug(f"Token refreshed {self.token_data}")
-        return self.token_data["access_token"]
+            response = await self.client.post("/OAuth/Token", {
+                "refreshToken": self.token_data["refresh_token"],
+                "userDeviceId": self.token_data["device_id"]
+            })
+            if not isinstance(response, dict) or "access_token" not in response:
+                raise SpaNetAuthFailed("Token refresh returned no access token")
+
+            self.update(response)
+            logger.debug("SpaNET access token refreshed")
+            return self.token_data["access_token"]
